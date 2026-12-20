@@ -1740,9 +1740,11 @@ public class PlayerManager implements ParseCallback {
         endSpeedPress();
         PlayerEngine.Type previousType = engine.getType();
         PlaybackSnapshot snapshot = capturePlaybackSnapshot();
-        spec.setIsoEditionIndex(IsoDiscPreparation.isIso(MediaItemFactory.from(spec)) ? snapshot.selectedEditionIndex : C.INDEX_UNSET);
+        boolean iso = IsoDiscPreparation.isIso(MediaItemFactory.from(spec));
         ensureEngine(spec.checkUa());
-        long startPositionMs = prepareSourceRestart(snapshot, previousType != engine.getType());
+        boolean engineChanged = previousType != engine.getType();
+        spec.setIsoEdition(iso ? snapshot.getEditionForRestart(engineChanged) : null);
+        long startPositionMs = prepareSourceRestart(snapshot, engineChanged);
         setMediaItem(Constant.TIMEOUT_PLAY, startPositionMs, false);
         restorePlaybackSettings(snapshot);
     }
@@ -2245,6 +2247,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void applyPreloadTransition(PreloadRequest preload, PlayerEngine.PreloadTransition transition) {
+        if (preloadRequest != preload || playbackSource == null || spec != preload.spec()) return;
         preloadRequest = null;
         retainSubtitlePublications();
         beginPlaybackAttempt(true);
@@ -2275,9 +2278,7 @@ public class PlayerManager implements ParseCallback {
         public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPosition, @NonNull Player.PositionInfo newPosition, int reason) {
             PreloadRequest preload = preloadRequest;
             if (preload == null || playbackSource == null) return;
-            PlayerEngine.PreloadTransition transition = engine.consumePreload(oldPosition, newPosition, () -> adoptPreloadedSource(preload));
-            if (transition == null || preloadRequest != preload || playbackSource == null || spec != preload.spec()) return;
-            applyPreloadTransition(preload, transition);
+            engine.consumePreload(oldPosition, newPosition, () -> adoptPreloadedSource(preload), transition -> applyPreloadTransition(preload, transition));
         }
 
         @Override
