@@ -1,11 +1,9 @@
 package com.fongmi.android.tv.bean;
 
-import android.text.TextUtils;
-
-import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.api.parser.EpgParser;
 import com.fongmi.android.tv.utils.Formatters;
-import com.github.catvod.utils.Json;
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 
 import java.time.LocalDateTime;
@@ -16,6 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 public class Epg {
+
+    private static final Gson GSON = new Gson();
 
     @SerializedName("key")
     private String key;
@@ -31,9 +31,9 @@ public class Epg {
     }
 
     public static Epg objectFrom(String str, String key, String date, ZoneId zoneId) {
-        if (!Json.isObj(str)) return EpgParser.getEpg(str, key, date, zoneId);
+        if (!isJsonObject(str)) return EpgParser.getEpg(str, key, date, zoneId);
         try {
-            Epg item = App.gson().fromJson(str, Epg.class);
+            Epg item = GSON.fromJson(str, Epg.class);
             item.setTime(zoneId);
             item.setKey(key);
             return item;
@@ -51,7 +51,7 @@ public class Epg {
     }
 
     public String getKey() {
-        return TextUtils.isEmpty(key) ? "" : key;
+        return key == null ? "" : key;
     }
 
     public void setKey(String key) {
@@ -59,7 +59,7 @@ public class Epg {
     }
 
     public String getDate() {
-        return TextUtils.isEmpty(date) ? "" : date;
+        return date == null ? "" : date;
     }
 
     public void setDate(String date) {
@@ -87,14 +87,17 @@ public class Epg {
     }
 
     private void setTime(ZoneId zoneId) {
-        setList(new ArrayList<>(new LinkedHashSet<>(getList())));
         for (EpgData item : getList()) setTime(item, zoneId);
+        setList(new ArrayList<>(new LinkedHashSet<>(getList())));
     }
 
     private void setTime(EpgData item, ZoneId zoneId) {
-        item.setStartTime(parseEpgTime(getDate().concat(item.getStart()), zoneId));
-        item.setEndTime(parseEpgTime(getDate().concat(item.getEnd()), zoneId));
-        if (item.getEndTime() < item.getStartTime()) item.checkDay(zoneId);
+        String end = item.getEnd();
+        long startTime = parseEpgTime(item.getStart(), zoneId);
+        long endTime = parseEpgTime(end, zoneId);
+        item.setStartTime(startTime);
+        item.setEndTime(endTime);
+        if (startTime > 0 && endTime > 0 && endTime < startTime && end.length() < 16) item.checkDay(zoneId);
         item.trans();
     }
 
@@ -104,7 +107,10 @@ public class Epg {
     }
 
     public Epg selected() {
-        long now = System.currentTimeMillis();
+        return selected(System.currentTimeMillis());
+    }
+
+    Epg selected(long now) {
         for (EpgData item : getList()) item.setSelected(item.isInRange(now));
         return this;
     }
@@ -115,13 +121,27 @@ public class Epg {
     }
 
     public int getInRange() {
-        long now = System.currentTimeMillis();
+        return getInRange(System.currentTimeMillis());
+    }
+
+    int getInRange(long now) {
         for (int i = 0; i < getList().size(); i++) if (getList().get(i).isInRange(now)) return i;
         return -1;
     }
 
-    private long parseEpgTime(String source, ZoneId zoneId) {
+    private static boolean isJsonObject(String str) {
         try {
+            return str != null && JsonParser.parseString(str).isJsonObject();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private long parseEpgTime(String time, ZoneId zoneId) {
+        try {
+            if (time.length() >= 19) return LocalDateTime.parse(time, Formatters.EPG_FULL_LONG).atZone(zoneId).toInstant().toEpochMilli();
+            if (time.length() == 16) return LocalDateTime.parse(time, Formatters.EPG_FULL_SHORT).atZone(zoneId).toInstant().toEpochMilli();
+            String source = getDate().concat(time);
             var fmt = source.length() > 16 ? Formatters.EPG_DT_LONG : Formatters.EPG_DT_SHORT;
             return LocalDateTime.parse(source, fmt).atZone(zoneId).toInstant().toEpochMilli();
         } catch (Exception ignored) {

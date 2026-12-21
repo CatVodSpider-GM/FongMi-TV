@@ -6,26 +6,37 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.fongmi.android.tv.bean.Epg;
 import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.databinding.AdapterEpgDataBinding;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHolder> {
 
     private final OnClickListener mListener;
     private final List<EpgData> mItems;
+    private Function<LocalDate, String> dateLabel;
+    private String date = "";
 
     public EpgDataAdapter(OnClickListener listener) {
         mListener = listener;
         mItems = new ArrayList<>();
     }
 
-    public void addAll(List<EpgData> items) {
+    public void addAll(Epg epg, Function<LocalDate, String> dateLabel) {
+        this.date = epg.getDate();
+        this.dateLabel = dateLabel;
         mItems.clear();
-        mItems.addAll(items);
+        mItems.addAll(epg.getList());
         notifyDataSetChanged();
+    }
+
+    public boolean showsDate(String date) {
+        return this.date.equals(date);
     }
 
     public void clear() {
@@ -35,6 +46,10 @@ public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHold
 
     public EpgData get(int position) {
         return mItems.get(position);
+    }
+
+    public String getTime(EpgData item) {
+        return item.getTime(dateLabel);
     }
 
     public void setSelected(EpgData selected) {
@@ -63,7 +78,7 @@ public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHold
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         EpgData item = mItems.get(position);
-        holder.binding.time.setText(item.getTime());
+        holder.binding.time.setText(getTime(item));
         holder.binding.title.setText(item.getTitle());
         holder.binding.getRoot().setSelected(item.isSelected());
         holder.binding.getRoot().setLeftListener(mListener::hideEpg);

@@ -36,6 +36,7 @@ import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.databinding.ActivityLiveBinding;
+import com.fongmi.android.tv.databinding.AdapterEpgDataBinding;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.ConfigListener;
@@ -69,6 +70,7 @@ import com.fongmi.android.tv.ui.dialog.DecoderSettingDialog;
 import com.fongmi.android.tv.ui.dialog.SpeedSettingDialog;
 import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.utils.Biometric;
+import com.fongmi.android.tv.utils.EpgDateLabel;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PiP;
@@ -313,14 +315,22 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private void setWidth(Epg epg) {
-        int padding = ResUtil.dp2px(48);
         if (epg.getList().isEmpty()) return;
-        int minWidth = ResUtil.getTextWidth(epg.getList().get(0).getTime(), 12);
-        if (epg.getWidth() == 0) for (EpgData item : epg.getList()) epg.setWidth(Math.max(epg.getWidth(), ResUtil.getTextWidth(item.getTitle(), 14)));
-        int maxWidth = ResUtil.getScreenWidth() / 2;
-        int minContentWidth = Math.min(minWidth + padding, maxWidth);
-        int width = epg.getWidth() == 0 ? 0 : Math.clamp(epg.getWidth() + padding, minContentWidth, maxWidth);
-        setWidth(mBinding.epgData, width);
+        if (epg.getWidth() == 0) epg.setWidth(getEpgWidth(epg));
+        setWidth(mBinding.epgData, epg.getWidth());
+    }
+
+    private int getEpgWidth(Epg epg) {
+        AdapterEpgDataBinding row = AdapterEpgDataBinding.inflate(getLayoutInflater(), mBinding.epgData, false);
+        float width = 0;
+        for (EpgData item : epg.getList()) {
+            width = Math.max(width, row.title.getPaint().measureText(item.getTitle()));
+            width = Math.max(width, row.time.getPaint().measureText(mEpgDataAdapter.getTime(item)));
+        }
+        View list = mBinding.epgData;
+        View root = row.getRoot();
+        int padding = list.getPaddingLeft() + list.getPaddingRight() + root.getPaddingLeft() + root.getPaddingRight();
+        return Math.min((int) Math.ceil(width) + padding, ResUtil.getScreenWidth(this) / 2);
     }
 
     private void setWidth(View view, int width) {
@@ -472,8 +482,14 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     }
 
     private void showEpg(Channel item) {
-        if (mChannel == null || mChannel.getData(mViewModel.getZoneId()).getList().isEmpty() || mEpgDataAdapter.getItemCount() == 0 || !mChannel.equals(item) || !mChannel.getGroup().equals(mGroup)) return;
-        scrollToPosition(mBinding.epgData, item.getData(mViewModel.getZoneId()).getSelected());
+        if (mChannel == null || mEpgDataAdapter.getItemCount() == 0 || !mChannel.equals(item) || !mChannel.getGroup().equals(mGroup)) return;
+        Epg epg = mChannel.getData(getZoneId());
+        if (epg.getList().isEmpty()) return;
+        if (!mEpgDataAdapter.showsDate(epg.getDate())) {
+            bindEpg(epg);
+            setWidth(epg);
+        }
+        scrollToPosition(mBinding.epgData, epg.getSelected());
         mBinding.epgData.setVisibility(View.VISIBLE);
         mBinding.channel.setVisibility(View.GONE);
         mBinding.group.setVisibility(View.GONE);
@@ -645,9 +661,13 @@ public class LiveActivity extends PlaybackActivity implements TouchInput.Listene
     private void onEpgLoaded(Epg epg) {
         if (mChannel == null || !mChannel.getTvgId().equals(epg.getKey())) return;
         EpgData data = epg.getEpgData();
-        mEpgDataAdapter.addAll(epg.getList());
+        bindEpg(epg);
         mLive.onEpgChanged(data);
         setWidth(epg);
+    }
+
+    private void bindEpg(Epg epg) {
+        mEpgDataAdapter.addAll(epg, EpgDateLabel.forZone(this, getZoneId()));
     }
 
     private void onXmlParsed(boolean success) {
