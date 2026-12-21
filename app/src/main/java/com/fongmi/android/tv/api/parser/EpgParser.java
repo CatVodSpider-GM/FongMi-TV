@@ -83,15 +83,19 @@ public class EpgParser {
     }
 
     public static Epg getEpg(String xml, String key, String date, ZoneId zoneId) {
+        Map<String, Epg> days = getEpgDays(xml, key, zoneId);
+        if (days.isEmpty()) return new Epg();
+        return date == null ? days.values().iterator().next() : days.getOrDefault(date, new Epg());
+    }
+
+    public static Map<String, Epg> getEpgDays(String xml, String key, ZoneId zoneId) {
         try {
             XmlData data = parseXmlData(NodeBuilder.read(new StringReader(xml)));
             Map<String, Set<String>> channels = mapEpgChannels(data, key);
-            Map<String, Epg> days = processProgramme(data, channels, zoneId).epgMap.get(key);
-            if (days == null || days.isEmpty()) return new Epg();
-            return date == null ? days.values().iterator().next() : days.getOrDefault(date, new Epg());
+            return processProgramme(data, channels, zoneId).epgMap.getOrDefault(key, Map.of());
         } catch (Exception e) {
             Log.w(TAG, "getEpg parse failed key=" + key + ": " + e.getMessage());
-            return new Epg();
+            return Map.of();
         }
     }
 
@@ -207,9 +211,8 @@ public class EpgParser {
 
     private static void addProgrammeEntry(Map<String, Map<String, Epg>> epgMap, String id, EpgData entry, ZoneId zoneId, Set<String> targets) {
         String date = Instant.ofEpochMilli(entry.getStartTime()).atZone(zoneId).format(Formatters.DATE);
-        List<EpgData> list = epgMap.computeIfAbsent(id, k -> new TreeMap<>()).computeIfAbsent(date, d -> Epg.create(id, d)).getList();
-        boolean duplicate = list.stream().anyMatch(item -> item.getStartTime() == entry.getStartTime() && item.getEndTime() == entry.getEndTime() && item.getTitle().equals(entry.getTitle()));
-        if (!duplicate) list.add(targets.size() == 1 ? entry : copyEntry(entry));
+        List<EpgData> list = epgMap.computeIfAbsent(id, k -> new TreeMap<>()).computeIfAbsent(date, d -> Epg.createXml(id, d)).getList();
+        if (!list.contains(entry)) list.add(targets.size() == 1 ? entry : copyEntry(entry));
     }
 
     private static String getChannelSource(XmlData data, String xmlId) {
@@ -261,8 +264,7 @@ public class EpgParser {
 
     private static boolean bindEpg(Channel channel, Map<String, Epg> dateMap) {
         if (dateMap == null || channel.hasEpgOverride()) return false;
-        dateMap.values().forEach(channel::setData);
-        channel.getDataList().sort(Comparator.comparing(Epg::getDate));
+        channel.setXmlData(dateMap.values(), true);
         return true;
     }
 
@@ -285,7 +287,7 @@ public class EpgParser {
         if (start == null || (!programme.getStop().isEmpty() && (end == null || !end.isAfter(start)))) return null;
         EpgData epgData = new EpgData();
         epgData.setTitle(programme.getTitle());
-        epgData.setStart(start.atZoneSameInstant(zoneId).format(Formatters.TIME));
+        epgData.setStart(start.atZoneSameInstant(zoneId).format(Formatters.EPG_FULL_SHORT));
         epgData.setStartTime(start.toInstant().toEpochMilli());
         if (end != null) epgData.setEndTime(end.toInstant().toEpochMilli());
         epgData.trans();
@@ -298,7 +300,7 @@ public class EpgParser {
             EpgData entry = entries.get(i);
             if (i + 1 < entries.size() && entry.getStartTime() < entries.get(i + 1).getStartTime()) nextStart = entries.get(i + 1).getStartTime();
             if (entry.getEndTime() == 0) entry.setEndTime(nextStart);
-            if (entry.getEndTime() > entry.getStartTime()) entry.setEnd(Instant.ofEpochMilli(entry.getEndTime()).atZone(zoneId).format(Formatters.TIME));
+            if (entry.getEndTime() > entry.getStartTime()) entry.setEnd(Instant.ofEpochMilli(entry.getEndTime()).atZone(zoneId).format(Formatters.EPG_FULL_SHORT));
         }
     }
 
