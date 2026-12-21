@@ -274,15 +274,14 @@ public class Channel {
         long midnight = day.atStartOfDay(zoneId).toInstant().toEpochMilli();
         long nextMidnight = day.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli();
         Set<EpgData> programs = new LinkedHashSet<>();
-        for (Epg epg : getDataList()) collectPrograms(programs, epg, date, midnight, nextMidnight);
-        List<EpgData> list = new ArrayList<>(programs);
-        list.sort(Comparator.comparingLong(EpgData::getStartTime));
+        for (Epg epg : getDataList()) addPrograms(programs, epg, date, midnight, nextMidnight);
         Epg result = Epg.create(getTvgId(), date);
-        result.setList(list);
+        result.getList().addAll(programs);
+        result.getList().sort(Comparator.comparingLong(EpgData::getStartTime));
         return result;
     }
 
-    private static void collectPrograms(Set<EpgData> programs, Epg epg, String date, long midnight, long nextMidnight) {
+    private static void addPrograms(Set<EpgData> programs, Epg epg, String date, long midnight, long nextMidnight) {
         List<EpgData> entries = epg.getList();
         boolean headerToday = epg.equal(date);
         boolean includeHistory = headerToday || entries.stream().anyMatch(item -> startsWithin(item, midnight, nextMidnight));

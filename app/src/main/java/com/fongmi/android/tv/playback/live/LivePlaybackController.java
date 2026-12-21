@@ -59,10 +59,13 @@ public class LivePlaybackController {
     public boolean selectEpg(EpgData data, long startPositionMs) {
         Channel channel = state.getChannel();
         if (channel == null || data == null || !data.isValidRange()) return false;
-        if (data.isSelected()) return requestCatchup(data, startPositionMs);
-        if (!channel.hasCatchup() && !channel.isRtsp()) return false;
-        host.renderEpgSelection(data);
-        return requestCatchup(data, C.TIME_UNSET);
+        if (!data.isSelected()) {
+            if (!channel.hasCatchup() && !channel.isRtsp()) return false;
+            host.renderEpgSelection(data);
+            startPositionMs = C.TIME_UNSET;
+        }
+        requestPlayback(LivePlayRequest.catchup(channel, data, startPositionMs), false);
+        return true;
     }
 
     public void onPlaybackResult(PlaybackResult<LivePlayRequest> playback) {
@@ -227,13 +230,6 @@ public class LivePlaybackController {
         if (channel == null) return;
         LiveConfig.get().setKeep(channel);
         requestPlayback(LivePlayRequest.live(channel, C.TIME_UNSET), true);
-    }
-
-    private boolean requestCatchup(EpgData data, long startPositionMs) {
-        Channel channel = state.getChannel();
-        if (channel == null || !data.isValidRange()) return false;
-        requestPlayback(LivePlayRequest.catchup(channel, data, startPositionMs), false);
-        return true;
     }
 
     private void requestPlayback(LivePlayRequest request, boolean showProgress) {

@@ -3,9 +3,13 @@ package com.fongmi.android.tv.bean;
 import com.fongmi.android.tv.api.parser.EpgParser;
 import com.fongmi.android.tv.utils.Formatters;
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -24,16 +28,15 @@ public class Epg {
     @SerializedName("epg_data")
     private List<EpgData> list;
 
-    private int width;
-
     public static Epg objectFrom(String str, String key, ZoneId zoneId) {
         return objectFrom(str, key, null, zoneId);
     }
 
     public static Epg objectFrom(String str, String key, String date, ZoneId zoneId) {
-        if (!isJsonObject(str)) return EpgParser.getEpg(str, key, date, zoneId);
+        JsonObject json = parseJson(str);
+        if (json == null) return EpgParser.getEpg(str, key, date, zoneId);
         try {
-            Epg item = GSON.fromJson(str, Epg.class);
+            Epg item = GSON.fromJson(json, Epg.class);
             item.setTime(zoneId);
             item.setKey(key);
             return item;
@@ -72,14 +75,6 @@ public class Epg {
 
     public void setList(List<EpgData> list) {
         this.list = list;
-    }
-
-    public int getWidth() {
-        return width;
-    }
-
-    public void setWidth(int width) {
-        this.width = width;
     }
 
     public boolean equal(String date) {
@@ -129,23 +124,28 @@ public class Epg {
         return -1;
     }
 
-    private static boolean isJsonObject(String str) {
+    private static JsonObject parseJson(String str) {
+        if (str == null) return null;
         try {
-            return str != null && JsonParser.parseString(str).isJsonObject();
-        } catch (Exception e) {
-            return false;
+            JsonElement element = JsonParser.parseString(str);
+            return element.isJsonObject() ? element.getAsJsonObject() : null;
+        } catch (JsonParseException e) {
+            return null;
         }
     }
 
     private long parseEpgTime(String time, ZoneId zoneId) {
         try {
-            if (time.length() >= 19) return LocalDateTime.parse(time, Formatters.EPG_FULL_LONG).atZone(zoneId).toInstant().toEpochMilli();
-            if (time.length() == 16) return LocalDateTime.parse(time, Formatters.EPG_FULL_SHORT).atZone(zoneId).toInstant().toEpochMilli();
-            String source = getDate().concat(time);
-            var fmt = source.length() > 16 ? Formatters.EPG_DT_LONG : Formatters.EPG_DT_SHORT;
-            return LocalDateTime.parse(source, fmt).atZone(zoneId).toInstant().toEpochMilli();
-        } catch (Exception ignored) {
+            return parseDateTime(time).atZone(zoneId).toInstant().toEpochMilli();
+        } catch (DateTimeException | ArithmeticException e) {
             return 0L;
         }
+    }
+
+    private LocalDateTime parseDateTime(String time) {
+        if (time.length() >= 19) return LocalDateTime.parse(time, Formatters.EPG_FULL_LONG);
+        if (time.length() == 16) return LocalDateTime.parse(time, Formatters.EPG_FULL_SHORT);
+        String source = getDate().concat(time);
+        return LocalDateTime.parse(source, source.length() > 16 ? Formatters.EPG_DT_LONG : Formatters.EPG_DT_SHORT);
     }
 }
